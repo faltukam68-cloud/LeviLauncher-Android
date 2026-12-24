@@ -659,7 +659,14 @@ final class PojavControlOverlay extends ViewGroup {
         }
 
         private void send(boolean down) {
-            int code = data.primaryKeycode();
+            int count = data.keycodes.length;
+            for (int i = 0; i < count; i++) {
+                // Press in order, release in reverse, so Shift stays held around the other keys.
+                sendCode(data.keycodes[down ? i : count - 1 - i], down);
+            }
+        }
+
+        private void sendCode(int code, boolean down) {
             if (code < 0) specialHandler.handle(code, down);
             else if (code != KeyMapper.GLFW_KEY_UNKNOWN) {
                 int bedrockCode = KeyMapper.toBedrock(code);

@@ -89,16 +89,14 @@ public class ControlData {
     }
 
     private static int[] inflateKeycodes(int[] source) {
-        int[] result = new int[]{KeyMapper.GLFW_KEY_UNKNOWN};
+        int[] result = new int[4];
+        int count = 0;
         if (source != null) {
             for (int code : source) {
-                if (code != KeyMapper.GLFW_KEY_UNKNOWN) {
-                    result[0] = code;
-                    break;
-                }
+                if (code != KeyMapper.GLFW_KEY_UNKNOWN && count < 4) result[count++] = code;
             }
         }
-        return result;
+        return Arrays.copyOf(result, Math.max(count, 1));
     }
 
     public int primaryKeycode() {

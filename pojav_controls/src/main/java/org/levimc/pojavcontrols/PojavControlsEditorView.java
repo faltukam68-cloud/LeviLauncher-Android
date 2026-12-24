@@ -269,7 +269,7 @@ final class PojavControlsEditorView extends FrameLayout {
         Button mapping = new Button(activity);
         mapping.setText(mappingText(target.data.keycodes));
         mapping.setAllCaps(false);
-        int[] selectedCodes = Arrays.copyOf(target.data.keycodes, 1);
+        int[] selectedCodes = Arrays.copyOf(target.data.keycodes, 4);
         if (target.type == ControlEditorCanvas.EditorTarget.BUTTON ||
                 target.type == ControlEditorCanvas.EditorTarget.DRAWER_BUTTON) {
             addLabel(form, R.string.pojav_controls_mapping);
@@ -343,7 +343,7 @@ final class PojavControlsEditorView extends FrameLayout {
                 .setView(scroll)
                 .setPositiveButton(android.R.string.ok, (ignored, which) -> {
                     target.data.name = name.getText().toString().trim();
-                    target.data.keycodes = Arrays.copyOf(selectedCodes, 1);
+                    target.data.keycodes = selectedCodes.clone();
                     target.data.dynamicX = x.getText().toString().trim();
                     target.data.dynamicY = y.getText().toString().trim();
                     target.data.width = number(width, target.data.width);
@@ -383,19 +383,25 @@ final class PojavControlsEditorView extends FrameLayout {
     }
 
     private void showMappingDialog(int[] selectedCodes, Button mapping) {
-        List<KeyMapper.Entry> entries = KeyMapper.entries();
+        List<KeyMapper.Entry> all = KeyMapper.entries();
+        List<KeyMapper.Entry> entries = all.subList(1, all.size()); // skip "None"
         String[] names = new String[entries.size()];
-        int selected = 0;
+        boolean[] checked = new boolean[entries.size()];
         for (int i = 0; i < entries.size(); i++) {
             names[i] = entries.get(i).name;
-            if (selectedCodes.length > 0 && selectedCodes[0] == entries.get(i).glfwCode) selected = i;
+            for (int code : selectedCodes) {
+                if (code == entries.get(i).glfwCode) checked[i] = true;
+            }
         }
-        int[] selectedIndex = new int[]{selected};
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.pojav_controls_mapping)
-                .setSingleChoiceItems(names, selected, (dialog, which) -> selectedIndex[0] = which)
+                .setMultiChoiceItems(names, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    selectedCodes[0] = entries.get(selectedIndex[0]).glfwCode;
+                    Arrays.fill(selectedCodes, KeyMapper.GLFW_KEY_UNKNOWN);
+                    int count = 0;
+                    for (int i = 0; i < checked.length && count < selectedCodes.length; i++) {
+                        if (checked[i]) selectedCodes[count++] = entries.get(i).glfwCode;
+                    }
                     mapping.setText(mappingText(selectedCodes));
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -403,10 +409,16 @@ final class PojavControlsEditorView extends FrameLayout {
     }
 
     private String mappingText(int[] keycodes) {
-        int code = keycodes == null || keycodes.length == 0
-                ? KeyMapper.GLFW_KEY_UNKNOWN : keycodes[0];
-        return code == KeyMapper.GLFW_KEY_UNKNOWN
-                ? activity.getString(R.string.pojav_controls_mapping) : KeyMapper.nameOf(code);
+        StringBuilder text = new StringBuilder();
+        if (keycodes != null) {
+            for (int code : keycodes) {
+                if (code == KeyMapper.GLFW_KEY_UNKNOWN) continue;
+                if (text.length() > 0) text.append(" + ");
+                text.append(KeyMapper.nameOf(code));
+            }
+        }
+        return text.length() == 0
+                ? activity.getString(R.string.pojav_controls_mapping) : text.toString();
     }
 
     private EditText field(LinearLayout form, int label, String value) {
