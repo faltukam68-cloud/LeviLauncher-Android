@@ -46,7 +46,8 @@ final class PointerGesture {
         if (mode == MENU) {
             sink.pointer(x, y);
             startHold();
-        } else {
+        } else if (mode != GAME) {
+            // In the world, the screen only aims: no hold to attack.
             scheduler.post(hold, 350);
         }
     }
@@ -71,8 +72,9 @@ final class PointerGesture {
         if (x != lastX || y != lastY) move(id, x, y);
         scheduler.cancel(hold);
         if (pressed) sink.button(PRIMARY, false);
-        else if (!moved && scheduler.now() - downAt < 350) {
-            int button = mode == GAME ? SECONDARY : PRIMARY;
+        else if (mode != GAME && !moved && scheduler.now() - downAt < 350) {
+            // No tap to use in the world; use the PRI and SEC buttons.
+            int button = PRIMARY;
             sink.button(button, true);
             sink.button(button, false);
         }
