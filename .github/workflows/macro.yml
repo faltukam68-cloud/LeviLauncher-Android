@@ -1,0 +1,37 @@
+name: Build Macro APK
+on:
+  push:
+    branches: [Macro]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+      - uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+          link-to-sdk: true
+      - name: Firebase placeholder
+        run: |
+          echo '{"project_info":{"project_number":"000000000000","project_id":"ci-placeholder"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"org.levimc.launcher"}},"api_key":[{"current_key":"AIzaSyCIOnlyPlaceholderKey"}]}],"configuration_version":"1"}' > app/google-services.json
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -x :app:uploadCrashlyticsMappingFileDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LeviLauncher-macro
+          path: app/build/outputs/apk/debug/*.apk
