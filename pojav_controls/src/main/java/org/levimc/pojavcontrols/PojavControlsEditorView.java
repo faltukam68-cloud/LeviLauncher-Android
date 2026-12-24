@@ -266,21 +266,31 @@ final class PojavControlsEditorView extends FrameLayout {
         form.setPadding(padding, padding, padding, padding);
 
         EditText name = field(form, R.string.pojav_controls_name, target.data.name);
-        Button mapping = new Button(activity);
-        mapping.setText(mappingText(target.data.keycodes));
-        mapping.setAllCaps(false);
+        addLabel(form, R.string.pojav_controls_width);
+        LinearLayout size = new LinearLayout(activity);
+        size.setOrientation(LinearLayout.HORIZONTAL);
+        EditText width = sizeInput(size, target.data.width);
+        TextView times = new TextView(activity);
+        times.setText("\u00d7");
+        size.addView(times);
+        EditText height = sizeInput(size, target.data.height);
+        form.addView(size);
         int[] selectedCodes = Arrays.copyOf(target.data.keycodes, 4);
         if (target.type == ControlEditorCanvas.EditorTarget.BUTTON ||
                 target.type == ControlEditorCanvas.EditorTarget.DRAWER_BUTTON) {
             addLabel(form, R.string.pojav_controls_mapping);
-            form.addView(mapping);
-            mapping.setOnClickListener(view -> showMappingDialog(selectedCodes, mapping));
+            addMappingSlots(form, selectedCodes);
         }
+
+        androidx.appcompat.widget.SwitchCompat toggle =
+                switchRow(form, R.string.pojav_controls_toggle, target.data.isToggle);
+        androidx.appcompat.widget.SwitchCompat passThrough =
+                switchRow(form, R.string.pojav_controls_pass_through, target.data.passThruEnabled);
+        androidx.appcompat.widget.SwitchCompat swipeable =
+                switchRow(form, R.string.pojav_controls_swipeable, target.data.isSwipeable);
 
         EditText x = field(form, R.string.pojav_controls_position_x, target.data.dynamicX);
         EditText y = field(form, R.string.pojav_controls_position_y, target.data.dynamicY);
-        EditText width = field(form, R.string.pojav_controls_width, Float.toString(target.data.width));
-        EditText height = field(form, R.string.pojav_controls_height, Float.toString(target.data.height));
         EditText opacity = field(form, R.string.pojav_controls_opacity,
                 Integer.toString(Math.round(target.data.opacity * 100f)));
         EditText background = field(form, R.string.pojav_controls_background,
@@ -291,9 +301,6 @@ final class PojavControlsEditorView extends FrameLayout {
                 Float.toString(target.data.strokeWidth));
         EditText radius = field(form, R.string.pojav_controls_corner_radius,
                 Float.toString(target.data.cornerRadius));
-        CheckBox toggle = check(form, R.string.pojav_controls_toggle, target.data.isToggle);
-        CheckBox swipeable = check(form, R.string.pojav_controls_swipeable, target.data.isSwipeable);
-        CheckBox passThrough = check(form, R.string.pojav_controls_pass_through, target.data.passThruEnabled);
         CheckBox inGame = check(form, R.string.pojav_controls_in_game, target.data.displayInGame);
         CheckBox inMenu = check(form, R.string.pojav_controls_in_menu, target.data.displayInMenu);
 
@@ -343,7 +350,13 @@ final class PojavControlsEditorView extends FrameLayout {
                 .setView(scroll)
                 .setPositiveButton(android.R.string.ok, (ignored, which) -> {
                     target.data.name = name.getText().toString().trim();
-                    target.data.keycodes = selectedCodes.clone();
+                    // Keep the slot order and remove empty slots.
+                    int[] ordered = new int[4];
+                    int count = 0;
+                    for (int code : selectedCodes) {
+                        if (code != KeyMapper.GLFW_KEY_UNKNOWN) ordered[count++] = code;
+                    }
+                    target.data.keycodes = Arrays.copyOf(ordered, Math.max(count, 1));
                     target.data.dynamicX = x.getText().toString().trim();
                     target.data.dynamicY = y.getText().toString().trim();
                     target.data.width = number(width, target.data.width);
@@ -382,43 +395,43 @@ final class PojavControlsEditorView extends FrameLayout {
         dialog.show();
     }
 
-    private void showMappingDialog(int[] selectedCodes, Button mapping) {
-        List<KeyMapper.Entry> all = KeyMapper.entries();
-        List<KeyMapper.Entry> entries = all.subList(1, all.size()); // skip "None"
-        String[] names = new String[entries.size()];
-        boolean[] checked = new boolean[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            names[i] = entries.get(i).name;
-            for (int code : selectedCodes) {
-                if (code == entries.get(i).glfwCode) checked[i] = true;
+    /** Four ordered key slots, two per row, like MojoLauncher. */
+    private void addMappingSlots(LinearLayout form, int[] selectedCodes) {
+        List<KeyMapper.Entry> entries = KeyMapper.entries();
+        List<String> names = new ArrayList<>();
+        for (KeyMapper.Entry entry : entries) names.add(entry.name);
+        LinearLayout row = null;
+        for (int slot = 0; slot < selectedCodes.length; slot++) {
+            if (slot % 2 == 0) {
+                row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                form.addView(row);
             }
-        }
-        new AlertDialog.Builder(activity)
-                .setTitle(R.string.pojav_controls_mapping)
-                .setMultiChoiceItems(names, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    Arrays.fill(selectedCodes, KeyMapper.GLFW_KEY_UNKNOWN);
-                    int count = 0;
-                    for (int i = 0; i < checked.length && count < selectedCodes.length; i++) {
-                        if (checked[i]) selectedCodes[count++] = entries.get(i).glfwCode;
-                    }
-                    mapping.setText(mappingText(selectedCodes));
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
+            Spinner spinner = new Spinner(activity);
+            spinner.setAdapter(new ArrayAdapter<>(activity,
+                    android.R.layout.simple_spinner_dropdown_item, names));
+            for (int i = 0; i < entries.size(); i++) {
+                if (entries.get(i).glfwCode == selectedCodes[slot]) spinner.setSelection(i);
+            }
+            final int index = slot;
+            spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                    selectedCodes[index] = entries.get(position).glfwCode;
+                }
 
-    private String mappingText(int[] keycodes) {
-        StringBuilder text = new StringBuilder();
-        if (keycodes != null) {
-            for (int code : keycodes) {
-                if (code == KeyMapper.GLFW_KEY_UNKNOWN) continue;
-                if (text.length() > 0) text.append(" + ");
-                text.append(KeyMapper.nameOf(code));
+                @Override
+                public void onNothingSelected(android.widget.AdapterView<?> parent) {
+                }
+            });
+            if (slot % 2 == 1) {
+                TextView plus = new TextView(activity);
+                plus.setText("+");
+                row.addView(plus);
             }
+            row.addView(spinner, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
-        return text.length() == 0
-                ? activity.getString(R.string.pojav_controls_mapping) : text.toString();
     }
 
     private EditText field(LinearLayout form, int label, String value) {
@@ -429,6 +442,24 @@ final class PojavControlsEditorView extends FrameLayout {
         form.addView(input, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return input;
+    }
+
+    private EditText sizeInput(LinearLayout row, float value) {
+        EditText input = new EditText(activity);
+        input.setText(Float.toString(value));
+        input.setSingleLine(true);
+        input.setGravity(Gravity.CENTER);
+        row.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return input;
+    }
+
+    private androidx.appcompat.widget.SwitchCompat switchRow(LinearLayout form, int label, boolean checked) {
+        androidx.appcompat.widget.SwitchCompat view = new androidx.appcompat.widget.SwitchCompat(activity);
+        view.setText(label);
+        view.setChecked(checked);
+        form.addView(view, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return view;
     }
 
     private void addLabel(LinearLayout form, int label) {

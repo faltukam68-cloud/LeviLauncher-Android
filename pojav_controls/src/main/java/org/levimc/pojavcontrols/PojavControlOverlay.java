@@ -510,6 +510,7 @@ final class PojavControlOverlay extends ViewGroup {
         final ControlData data;
         private final PojavControlsHost host;
         private final SpecialActionHandler specialHandler;
+        private final java.util.List<Runnable> macroSteps = new java.util.ArrayList<>();
         private boolean pressed;
         private boolean toggled;
         private boolean outside;
@@ -607,6 +608,7 @@ final class PojavControlOverlay extends ViewGroup {
         }
 
         void release() {
+            cancelMacro();
             activePointer = -1;
             if (pressed) send(false);
             pressed = false;
@@ -659,11 +661,44 @@ final class PojavControlOverlay extends ViewGroup {
         }
 
         private void send(boolean down) {
+            if (isMacro()) {
+                // Run the slots one after another, in order. Lifting the finger does not stop it.
+                if (down) startMacro();
+                return;
+            }
             int count = data.keycodes.length;
             for (int i = 0; i < count; i++) {
                 // Press in order, release in reverse, so Shift stays held around the other keys.
                 sendCode(data.keycodes[down ? i : count - 1 - i], down);
             }
+        }
+
+        /** A button with several keys, one of them a number key, is a sequence; others are held together. */
+        private boolean isMacro() {
+            if (data.keycodes.length < 2) return false;
+            for (int code : data.keycodes) {
+                if (code >= '0' && code <= '9') return true;
+            }
+            return false;
+        }
+
+        private void startMacro() {
+            cancelMacro();
+            for (int i = 0; i < data.keycodes.length; i++) {
+                final int code = data.keycodes[i];
+                Runnable step = () -> {
+                    // InputHolds keeps each tap down for at least 60 ms.
+                    sendCode(code, true);
+                    sendCode(code, false);
+                };
+                macroSteps.add(step);
+                postDelayed(step, i * 80L);
+            }
+        }
+
+        private void cancelMacro() {
+            for (Runnable step : macroSteps) removeCallbacks(step);
+            macroSteps.clear();
         }
 
         private void sendCode(int code, boolean down) {
