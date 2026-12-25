@@ -14,6 +14,15 @@ shutil.copy('likewise.png',R+'/drawable-nodpi/likewise_logo.png')
 for p in glob.glob(R+'/**/*.xml',recursive=True)+glob.glob('app/src/main/java/**/*.*',recursive=True):
     s=o=rd(p)
     for g,r in GREEN.items(): s=re.sub('#([0-9A-Fa-f]{2})?'+g,lambda m:'#'+(m[1] or '')+r,s,flags=re.I)
+    s=re.sub(r'0x([0-9A-Fa-f]{2})10B981',r'0x\1E50914',s,flags=re.I)
+    if p.endswith('ModMenuButton.java'):
+        # Show the logo button only in the pause (Esc) menu, in the top right corner
+        assert '(!manager.isPauseMenuOnly() ||' in s
+        s=s.replace('(!manager.isPauseMenuOnly() ||','(false ||')
+        head,sep,tail=s.partition('buttonView.post(() -> {')
+        for a in ('wmParams.x, wmParams.y','params.leftMargin, params.topMargin'):
+            tail=tail.replace('buttonView, '+a+')','buttonView, activity.getWindow().getDecorView().getWidth(), 0)',1)
+        s=head+sep+tail
     s=re.sub(r'R\.drawable\.ic_leaf_logo(_mono)?\b','R.drawable.likewise_logo',s)
     if '/values' in p: s=s.replace('LeviLauncher','LIKEWISE')
     if '/layout' in p:
@@ -33,16 +42,20 @@ root.tag='LinearLayout'; put(root,orientation='horizontal',baselineAligned='fals
 put(card,layout_width='0dp',layout_height='match_parent',layout_weight='1.4')
 head=list(card[0])[0]; title,*actions=list(head)
 for e in list(head): head.remove(e)
-put(head,orientation='vertical',gravity='center',layout_height='0dp',layout_weight='3')
-head.append(put(ET.Element('ImageView'),layout_width='72dp',layout_height='72dp',src='@drawable/likewise_logo'))
+put(head,orientation='vertical',gravity='center',layout_height='0dp',layout_weight='1')
+for extra in list(card[0])[1:]: put(extra,visibility='gone')
+put(card[0],paddingTop='6dp',paddingBottom='6dp')
+for t in title.iter('TextView'):
+    if t.get(A+'id')=='@+id/minecraft_title_text': put(t,textSize='22sp')
+head.append(put(ET.Element('ImageView'),layout_width='48dp',layout_height='48dp',src='@drawable/likewise_logo'))
 put(title,layout_width='wrap_content',layout_weight='0',gravity='center'); head.append(title)
-row=put(ET.Element('LinearLayout'),layout_width='wrap_content',layout_height='wrap_content',gravity='center',layout_marginTop='8dp')
+row=put(ET.Element('LinearLayout'),layout_width='wrap_content',layout_height='wrap_content',gravity='center',layout_marginTop='4dp')
 row.extend(actions); head.append(row)
 yt=(rd('yt.txt').strip().splitlines() if os.path.exists('yt.txt') else [])
 if len(yt)>=2:
     text=('YouTube: '+yt[0].strip()+'\n'+yt[1].strip()).replace('\\','\\\\').replace("'","\\'").replace('"','\\"')
     if text[0] in '@?': text='\\'+text
-    head.append(put(ET.Element('TextView'),layout_width='wrap_content',layout_height='wrap_content',layout_marginTop='8dp',
+    head.append(put(ET.Element('TextView'),layout_width='wrap_content',layout_height='wrap_content',layout_marginTop='4dp',
         gravity='center',text=text,textSize='12sp',textColor='@color/text_primary',textColorLink='#FF3B47',autoLink='web'))
 root.remove(cards)
 scroll=put(ET.SubElement(root,'ScrollView'),layout_width='0dp',layout_height='match_parent',layout_weight='1',layout_marginStart='10dp')
@@ -51,3 +64,25 @@ for c in cards: put(c,layout_width='match_parent',layout_height='160dp',layout_w
 scroll.append(cards)
 tree.write(p,encoding='utf-8',xml_declaration=True)
 print('Rebrand done')
+
+# Feature screen: square tiles in a grid, like Feather
+def btn(i,src,label):
+    return ('<ImageButton android:id="@+id/mod_card_%s" android:layout_width="34dp" android:layout_height="30dp" android:padding="6dp" '
+            'android:scaleType="fitCenter" android:src="@drawable/%s" android:contentDescription="@string/%s"/>')%(i,src,label)
+def text(i,extra):
+    return '<TextView android:id="@+id/mod_card_%s" %s/>'%(i,extra)
+gone='android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone"'
+wr(R+'/layout/item_mod_menu_card.xml',
+ '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="140dp" '
+ 'android:layout_margin="4dp" android:orientation="vertical" android:gravity="center_horizontal" android:padding="4dp" android:clickable="true" android:focusable="true">'
+ '<LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center">'
+ +btn('favorite','ic_modmenu_star','mod_menu_favorite')+'<View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>'
+ +btn('config','ic_modmenu_settings','settings')+'</LinearLayout>'
+ '<ImageView android:id="@+id/mod_card_icon" android:layout_width="36dp" android:layout_height="36dp" android:importantForAccessibility="no"/>'
+ +text('name','android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:maxLines="2" android:ellipsize="end" android:textSize="12sp"')+
+ '<org.levimc.launcher.core.mods.inbuilt.overlay.ModMenuToggle android:id="@+id/mod_card_toggle" android:layout_width="46dp" android:layout_height="30dp" android:saveEnabled="false"/>'
+ +text('description',gone)+text('group',gone)+text('status',gone)+'</LinearLayout>')
+p='app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/ModMenuGeometry.java'
+s=rd(p); assert 'density * 254f)), 1, 4)' in s
+wr(p,s.replace('density * 254f)), 1, 4)','density * 125f)), 2, 6)'))
+print('Tiles done')
