@@ -100,3 +100,40 @@ about=('<string name="copyright">LIKEWISE is inspired by LeviLauncher\\\'s sourc
 for p in glob.glob(R+'/values*/strings.xml'):
     wr(p,re.sub(r'<string name="copyright"[^>]*>.*?</string>',lambda m:about,rd(p),flags=re.S))
 print('Cleanup done')
+
+J='app/src/main/java/org/levimc/launcher/'
+def patch(p,a,b):
+    s=rd(p); assert s.count(a)==1,(p,a); wr(p,s.replace(a,b))
+
+# Keep checking for the pause menu, so the logo shows and hides while playing
+p=J+'core/mods/inbuilt/overlay/ModMenuButton.java'
+a='    private void applyRuntimeVisibility() {\n'
+patch(p,a,'''    private final Runnable pausePoll = new Runnable() {
+        @Override public void run() {
+            if (buttonView == null) return;
+            boolean visible = !ExternalModBridge.isFloatingModMenuButtonHidden()
+                    && PreloaderInput.isPauseMenuOpen() && PreloaderInput.isShowingMenu();
+            buttonView.setVisibility(visible ? View.VISIBLE : View.GONE);
+            handler.postDelayed(this, 250);
+        }
+    };
+
+'''+a+'''        handler.removeCallbacks(pausePoll);
+        handler.postDelayed(pausePoll, 250);
+''')
+
+# Tap the hotbar to pick a slot while Pojav Controls are on
+p='pojav_controls/src/main/java/org/levimc/pojavcontrols/PojavControlOverlay.java'
+a='                int mode = !menuMode ? PointerGesture.GAME'
+patch(p,a,'''                float dp = getResources().getDisplayMetrics().density;
+                float left = getWidth() / 2f - 135 * dp;
+                float tapX = event.getX(index);
+                if (!menuMode && event.getY(index) >= getHeight() - 38 * dp
+                        && tapX >= left && tapX < left + 270 * dp) {
+                    int key = '1' + Math.min(8, (int) ((tapX - left) / (30 * dp)));
+                    host.pojavSendKey(key, true);
+                    host.pojavSendKey(key, false);
+                    return true;
+                }
+'''+a)
+print('Pause logo and hotbar done')
