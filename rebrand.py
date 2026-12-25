@@ -187,3 +187,54 @@ android.signingConfigs.debug {
 }
 ''')
 print('Signing done')
+
+# Holding a macro keeps its last mouse button down; click/crystal buttons repeat it like Java
+p='pojav_controls/src/main/java/org/levimc/pojavcontrols/PojavControlOverlay.java'
+patch(p,'            if (isMacro()) {\n','''            fingerDown = down;
+            removeCallbacks(repeat);
+            String label = String.valueOf(data.name).toLowerCase(java.util.Locale.ROOT);
+            if (down && !data.isToggle && (label.contains("click") || label.contains("crystal"))) {
+                for (int code : data.keycodes) {
+                    if (code == -4) postDelayed(repeat, data.keycodes.length * 80L + 200L);
+                }
+            }
+            if (!down && held != 0) {
+                sendCode(held, false);
+                held = 0;
+            }
+            if (isMacro()) {
+''')
+patch(p,'        private void startMacro() {\n','''        private boolean fingerDown;
+        private int held;
+        private final Runnable repeatPress = () -> {
+            if (fingerDown) sendCode(-4, true);
+        };
+        private final Runnable repeat = new Runnable() {
+            @Override public void run() {
+                if (!fingerDown) return;
+                sendCode(-4, false);
+                postDelayed(repeatPress, 80L);
+                postDelayed(this, 200L);
+            }
+        };
+
+        private void startMacro() {
+''')
+patch(p,'''                final int code = data.keycodes[i];
+''','''                final int code = data.keycodes[i];
+                int next = i + 1;
+                while (next < data.keycodes.length && data.keycodes[next] == 0) next++;
+                final boolean holdLast = next == data.keycodes.length && (code == -3 || code == -4);
+''')
+patch(p,'''                    sendCode(code, true);
+                    sendCode(code, false);
+''','''                    sendCode(code, true);
+                    if (holdLast && fingerDown) held = code;
+                    else sendCode(code, false);
+''')
+patch(p,'        private void cancelMacro() {\n','''        private void cancelMacro() {
+            removeCallbacks(repeatPress);
+            if (held != 0) sendCode(held, false);
+            held = 0;
+''')
+print('Hold done')
