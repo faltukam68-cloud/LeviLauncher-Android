@@ -238,30 +238,3 @@ patch(p,'        private void cancelMacro() {\n','''        private void cancelM
             held = 0;
 ''')
 print('Hold done')
-
-# Match Mojo: combos all at once, swipe releases the first button, joystick, margin, px(), scroll
-V='pojav_controls/src/main/java/org/levimc/pojavcontrols/'
-p=V+'PojavControlOverlay.java'
-patch(p,'if (data.keycodes.length < 2) return false;','if (data.keycodes.length < 5) return false; // Mojo: no delayed combos')
-patch(p,'data.keycodes[down ? i : count - 1 - i]','data.keycodes[i]')
-patch(p,'            if (target == swiped) return;\n','''            boolean inside = x >= getX() && x < getX() + getWidth()
-                    && y >= getY() && y < getY() + getHeight();
-            if (!data.isToggle && pressed != inside) press(inside);
-            if (target == swiped) return;
-''')
-patch(p,'SPECIALBTN_SCROLLUP && down)','SPECIALBTN_SCROLLUP && !down)')
-patch(p,'SPECIALBTN_SCROLLDOWN && down)','SPECIALBTN_SCROLLDOWN && !down)')
-patch(p,'strength < 0.28f','strength < 0.35f')
-patch(p,'data.forwardLock && strength > 0.9f && direction == 3','data.forwardLock && direction == 3\n                    && distance > max + 60 * getResources().getDisplayMetrics().density')
-patch(p,'values.put("margin", 8f * density);','values.put("margin", 2f * density);')
-patch(V+'ExpressionEvaluator.java','        try {\n','''        Float margin = variables.get("margin");
-        if (margin != null) {
-            java.util.regex.Matcher px = java.util.regex.Pattern.compile("px\\\\(\\\\s*([0-9.]+)\\\\s*\\\\)").matcher(expanded);
-            StringBuffer out = new StringBuffer();
-            while (px.find()) px.appendReplacement(out, Float.toString(Float.parseFloat(px.group(1)) * margin / 2f));
-            px.appendTail(out);
-            expanded = out.toString();
-        }
-        try {
-''')
-print('Mojo match done')
