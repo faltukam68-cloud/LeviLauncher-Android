@@ -86,3 +86,17 @@ p='app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/ModMenuGeomet
 s=rd(p); assert 'density * 254f)), 1, 4)' in s
 wr(p,s.replace('density * 254f)), 1, 4)','density * 125f)), 2, 6)'))
 print('Tiles done')
+
+# Hide the news bell and the authors card; new About text (keeps the required credit)
+def hide(p,wanted):
+    t=ET.parse(p); found=[e for e in t.getroot().iter() if e.get(A+'id')=='@+id/'+wanted]
+    assert found, wanted+' not found'
+    for e in found: e.set(A+'visibility','gone')
+    t.write(p,encoding='utf-8',xml_declaration=True)
+hide(R+'/layout/shell_account_cluster.xml','nav_news_container')
+hide(R+'/layout/activity_about.xml','about_people_column')
+about=('<string name="copyright">LIKEWISE is inspired by LeviLauncher\\\'s source code.\\n'
+       'Modified from LeviLauncher \u00a9 2024\u20132026 LeviMC (Apache 2.0).</string>')
+for p in glob.glob(R+'/values*/strings.xml'):
+    wr(p,re.sub(r'<string name="copyright"[^>]*>.*?</string>',lambda m:about,rd(p),flags=re.S))
+print('Cleanup done')
