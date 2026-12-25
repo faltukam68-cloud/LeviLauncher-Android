@@ -137,3 +137,39 @@ patch(p,a,'''                float dp = getResources().getDisplayMetrics().densi
                 }
 '''+a)
 print('Pause logo and hotbar done')
+
+# Swipeable: sliding from one button to another presses the next one
+p='pojav_controls/src/main/java/org/levimc/pojavcontrols/PojavControlOverlay.java'
+patch(p,'        private boolean virtualMouseActive;\n','''        private boolean virtualMouseActive;
+        private RuntimeButton swiped;
+
+        private void swipeTo(float x, float y) {
+            RuntimeButton target = null;
+            android.view.ViewGroup parent = (android.view.ViewGroup) getParent();
+            for (int i = parent.getChildCount() - 1; i >= 0 && target == null; i--) {
+                View child = parent.getChildAt(i);
+                if (child != this && child instanceof RuntimeButton && child.isShown()
+                        && ((RuntimeButton) child).data.isSwipeable && !((RuntimeButton) child).data.isToggle
+                        && x >= child.getX() && x < child.getX() + child.getWidth()
+                        && y >= child.getY() && y < child.getY() + child.getHeight()) {
+                    target = (RuntimeButton) child;
+                }
+            }
+            if (target == swiped) return;
+            endSwipe();
+            swiped = target;
+            if (swiped != null) swiped.press(true);
+        }
+
+        private void endSwipe() {
+            if (swiped != null) swiped.press(false);
+            swiped = null;
+        }
+''')
+patch(p,'                outside = nowOutside;\n','''                outside = nowOutside;
+                if (data.isSwipeable) swipeTo(getX() + event.getX(index), getY() + event.getY(index));
+''')
+patch(p,'                activePointer = -1;\n                if (rawPassThrough) sendMousePassThrough(event);\n                if (data.isToggle','                activePointer = -1;\n                endSwipe();\n                if (rawPassThrough) sendMousePassThrough(event);\n                if (data.isToggle')
+patch(p,'        void release() {\n            cancelMacro();\n','        void release() {\n            endSwipe();\n            cancelMacro();\n')
+patch(p,'                activePointer = -1;\n                if (rawPassThrough) sendMousePassThrough(event);\n                if (!data.isToggle','                activePointer = -1;\n                endSwipe();\n                if (rawPassThrough) sendMousePassThrough(event);\n                if (!data.isToggle')
+print('Swipe done')
